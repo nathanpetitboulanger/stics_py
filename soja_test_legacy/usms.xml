@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<usms version="10.0">
+  <usm nom="soja">
+    <datedebut>112</datedebut>
+    <datefin>360</datefin>
+    <finit>soja_ini.xml</finit>
+    <nomsol>Auz_TO</nomsol>
+    <fstation>climsojj_sta.xml</fstation>
+    <fclim1>3920.2008</fclim1>
+    <fclim2>3920.2008</fclim2>
+    <culturean>1</culturean>
+    <nbplantes>1</nbplantes>
+    <codesimul>0</codesimul>
+    <plante dominance="1">
+      <fplt>proto_soybean_plt.xml</fplt>
+      <ftec>Soja_tec.xml</ftec>
+      <flai>null</flai>
+      <fobs>null</fobs>
+    </plante>
+    <plante dominance="2">
+      <fplt>null</fplt>
+      <ftec>null</ftec>
+      <flai>null</flai>
+      <fobs>null</fobs>
+    </plante>
+  </usm>
+</usms>
+
