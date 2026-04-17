@@ -91,13 +91,25 @@ def _prepare_workspace_for_year(workspace: Path, year: int) -> None:
     _update_usms_meteo(workspace, year)
 
 
+def _rmtree(path: Path, retries: int = 3, delay: float = 0.5) -> None:
+    """Supprime un dossier avec retry pour les verrous Windows."""
+    for attempt in range(retries):
+        try:
+            shutil.rmtree(path)
+            return
+        except PermissionError:
+            if attempt < retries - 1:
+                time.sleep(delay)
+    shutil.rmtree(path)
+
+
 def _create_worker_workspaces(n: int) -> list[Path]:
     """Crée ``n`` copies isolées de ``SOURCE_WORKSPACE`` pour les workers."""
     workspaces = []
     for i in range(n):
         wdir = _worker_workspace_for(i)
         if wdir.exists():
-            shutil.rmtree(wdir)
+            _rmtree(wdir)
         shutil.copytree(SOURCE_WORKSPACE, wdir)
         workspaces.append(wdir)
     return workspaces
@@ -108,15 +120,14 @@ def _cleanup_worker_workspaces(n: int) -> None:
     for i in range(n):
         wdir = _worker_workspace_for(i)
         if wdir.exists():
-            shutil.rmtree(wdir)
+            _rmtree(wdir)
 
 
-def _init_worker(workspace_map: dict[int, str]) -> None:
-    """Chaque process worker reçoit son workspace via son PID -> index."""
+def _init_worker(workspace_paths: list[str], q: mp.Queue) -> None:
+    """Chaque process worker dépile un index de workspace depuis la queue."""
     global _WORKER_WORKSPACE
-    # mp.current_process()._identity[0] est 1-based et stable pour Pool workers.
-    ident = mp.current_process()._identity[0] - 1
-    _WORKER_WORKSPACE = Path(workspace_map[ident])
+    idx = q.get()
+    _WORKER_WORKSPACE = Path(workspace_paths[idx])
 
 
 def _worker_run(job: tuple[int, int]) -> dict:
@@ -167,7 +178,10 @@ def main():
     print(f"Workers : {n_workers}")
 
     workspaces = _create_worker_workspaces(n_workers)
-    workspace_map = {i: str(p) for i, p in enumerate(workspaces)}
+    workspace_paths = [str(p) for p in workspaces]
+    workspace_queue: mp.Queue = mp.Queue()
+    for i in range(n_workers):
+        workspace_queue.put(i)
 
     years = list(range(args.debut, args.fin + 1))
     errors = []
@@ -177,7 +191,7 @@ def main():
         with mp.Pool(
             processes=n_workers,
             initializer=_init_worker,
-            initargs=(workspace_map,),
+            initargs=(workspace_paths, workspace_queue),
         ) as pool:
             for year in years:
                 print(f"\n{'=' * 60}\nAnnée {year}\n{'=' * 60}")

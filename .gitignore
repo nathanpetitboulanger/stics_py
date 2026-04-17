@@ -12,5 +12,7 @@ wheels/
 data/
 soja_test_tmp/
 soja_test_legacy/
+plot/
+charts/
 
 
