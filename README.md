@@ -1,4 +1,4 @@
-# STICS - Simulateur mulTIdisciplinaire pour les Cultures Standard
+# z STICS - Simulateur mulTIdisciplinaire pour les Cultures Standard
 
 > Version : **JavaSTICS 10.5.0 / STICS 10.5.0**
 > Developpeur : **INRAE** (Institut national de recherche pour l'agriculture, l'alimentation et l'environnement)
