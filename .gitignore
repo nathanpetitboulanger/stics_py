@@ -9,6 +9,10 @@ wheels/
 # Virtual environments
 .venv
 
+# Local secrets / credentials
+.env
+*.env
+
 data/
 soja_test_tmp/
 soja_test_legacy/
