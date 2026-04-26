@@ -27,13 +27,7 @@ from run_semis_soja import (
 
 STICS_PY_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_WORKSPACE = STICS_PY_ROOT / "soja_test"
-METEO_DIRS = [
-    STICS_PY_ROOT / "data" / "meteo_stics",
-    STICS_PY_ROOT / "data" / "meteo_future_stics",
-]
 RESULTS_DIR = STICS_PY_ROOT / "data" / "resultats"
-STATION = "Castanet"
-
 STATION = "3920"
 METEO_DIRS = [STICS_PY_ROOT / "data" / "climat_drias"]
 

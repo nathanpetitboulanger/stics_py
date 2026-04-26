@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convertit un CSV météo (issu de fetch_meteo.py) en fichiers météo au format STICS."""
+"""Convertit un CSV météo en fichiers météo au format STICS."""
 
 import argparse
 import sys
@@ -99,7 +99,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Convertit un CSV météo en fichiers au format STICS."
     )
-    parser.add_argument("-i", "--input", required=True, help="Chemin du CSV météo (issu de fetch_meteo.py)")
+    parser.add_argument("-i", "--input", required=True, help="Chemin du CSV météo")
     parser.add_argument("-o", "--output-dir", default=".", help="Répertoire de sortie pour les fichiers STICS")
     parser.add_argument("--station-name", default=None, help="Nom de station (écrase la valeur du CSV)")
     parser.add_argument("--co2", type=float, default=DEFAULT_CO2, help=f"Concentration CO2 en ppm (défaut: {DEFAULT_CO2})")
