@@ -1,7 +1,11 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "stics"
 version = "0.1.0"
-description = "Add your description here"
+description = "Automatisation STICS pour simulations soja et météo"
 requires-python = ">=3.12"
 dependencies = [
     "ipython>=9.12.0",
@@ -13,10 +17,20 @@ dependencies = [
     "seaborn>=0.13.2",
 ]
 
+[project.scripts]
+format-meteo-stics = "format_meteo_stics:main"
+run-semis-soja = "run_semis_soja:main"
+run-annees-soja = "run_annees_soja:main"
+
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
+    "ruff>=0.14.0",
 ]
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["format_meteo_stics", "run_annees_soja", "run_semis_soja"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

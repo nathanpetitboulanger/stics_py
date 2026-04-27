@@ -9,6 +9,7 @@ disponible pour compatibilité.
 
 import argparse
 import csv
+import os
 import re
 import subprocess
 import xml.etree.ElementTree as ET
@@ -17,7 +18,10 @@ from pathlib import Path
 
 # --- Chemins ---
 STICS_PY_ROOT = Path(__file__).resolve().parent.parent
-JAVASTICS_DIR = STICS_PY_ROOT.parent / "JavaSTICS-10.5.0-STICS-10.5.0"
+DEFAULT_JAVASTICS_DIR = STICS_PY_ROOT.parent / "JavaSTICS-10.5.0-STICS-10.5.0"
+JAVASTICS_DIR = DEFAULT_JAVASTICS_DIR
+JAVASTICS_DIR_ENV = "STICS_JAVASTICS_DIR"
+JAVA_BIN_ENV = "STICS_JAVA_BIN"
 DEFAULT_WORKSPACE = STICS_PY_ROOT / "soja_test"
 USM_NAME = "soja"
 
@@ -26,6 +30,12 @@ JOUR_DEBUT = 20
 JOUR_FIN = 181
 WARMUP_JOURS = 10
 DATEFIN = 365
+
+REQUIRED_OK_KEYS = (
+    "grain_yield_0pct_t_ha",
+    "aerial_biomass_0pct_t_ha",
+    "date_harvest",
+)
 
 
 # --- Variables à parser depuis le fichier bilan ---
@@ -209,28 +219,68 @@ def update_usms_dates(usms_file: Path, datedebut: int, iplt0: int) -> None:
     tree.write(usms_file, xml_declaration=True, encoding="UTF-8")
 
 
-def run_stics(workspace: Path) -> str:
+def get_javastics_dir() -> Path:
+    """Retourne le répertoire JavaSTICS, configurable par variable d'environnement.
+
+    Par défaut, le projet cherche JavaSTICS à côté de ce dépôt. Sur Windows,
+    macOS ou Linux, définir ``STICS_JAVASTICS_DIR`` permet d'utiliser une autre
+    installation sans modifier le code.
+    """
+    configured = os.environ.get(JAVASTICS_DIR_ENV)
+    if configured:
+        return Path(configured).expanduser().resolve()
+    return JAVASTICS_DIR.expanduser().resolve()
+
+
+def get_java_bin() -> str:
+    """Retourne la commande Java à utiliser, configurable par ``STICS_JAVA_BIN``."""
+    return os.environ.get(JAVA_BIN_ENV, "java")
+
+
+def run_stics(workspace: Path) -> subprocess.CompletedProcess[str]:
     """Exécute STICS via JavaSticsCmd pour l'USM 'soja' dans le workspace.
 
-    Args:
-        workspace: Chemin du workspace contenant la configuration STICS.
-
-    Returns:
-        Contenu du fichier stics_errors.log s'il existe, sinon chaîne vide.
+    Le résultat complet est retourné pour que l'appelant puisse inspecter
+    ``returncode``, ``stdout`` et ``stderr``. Ne pas ignorer ces informations
+    évite de considérer comme valides des sorties partielles ou anciennes.
     """
-    subprocess.run(
-        ["java", "-jar", "JavaSticsCmd.exe", "--run", str(workspace), USM_NAME],
-        cwd=JAVASTICS_DIR,
+    workspace = workspace.expanduser().resolve()
+    javastics_dir = get_javastics_dir()
+    if not javastics_dir.exists():
+        raise FileNotFoundError(f"Répertoire JavaSTICS introuvable : {javastics_dir}")
+
+    return subprocess.run(
+        [get_java_bin(), "-jar", "JavaSticsCmd.exe", "--run", str(workspace), USM_NAME],
+        cwd=javastics_dir,
         capture_output=True,
         text=True,
         timeout=180,
+        check=False,
     )
+
+
+def read_stics_errors(workspace: Path) -> str:
+    """Lit le fichier d'erreurs STICS s'il existe."""
     errors_log = workspace / "stics_errors.log"
     return (
         errors_log.read_text(encoding="utf-8", errors="replace")
         if errors_log.exists()
         else ""
     )
+
+
+def cleanup_stics_outputs(workspace: Path) -> None:
+    """Supprime les fichiers de sortie STICS lus par le pipeline avant un run."""
+    output_names = [
+        "mod_rapport.sti",
+        f"mod_b{USM_NAME}.sti",
+        f"mod_s{USM_NAME}.sti",
+        "stics_errors.log",
+    ]
+    for name in output_names:
+        path = workspace / name
+        if path.exists():
+            path.unlink()
 
 
 def parse_bilan(bilan_file: Path) -> dict:
@@ -254,20 +304,23 @@ def parse_bilan(bilan_file: Path) -> dict:
     if len(lines) < 2:
         return {}
 
+    last_record: dict[str, str] = {}
     header_line = None
-    data_lines = []
     for line in lines:
         if line.startswith("P_usm"):
             header_line = line
-        elif header_line and line.strip() and not line.startswith("-"):
-            data_lines.append(line)
+            continue
+        if header_line and line.strip() and not line.startswith("-"):
+            headers = [h.strip() for h in header_line.strip().split(";")]
+            values = [v.strip() for v in line.strip().split(";")]
+            record = dict(zip(headers, values))
+            if record.get("P_usm", "").strip() == USM_NAME:
+                last_record = record
 
-    if not header_line or not data_lines:
+    if not last_record:
         return {}
 
-    headers = [h.strip() for h in header_line.strip().split(";")]
-    values = [v.strip() for v in data_lines[-1].strip().split(";")]
-    data = dict(zip(headers, values))
+    data = last_record
 
     return {
         "grain_yield_0pct_t_ha": float(data.get("mafruit", 0))
@@ -286,22 +339,22 @@ def parse_bilan_text(bilan_file: Path) -> dict:
     content = bilan_file.read_text(encoding="utf-8", errors="replace")
     results: dict = {}
     for key, pattern in PATTERNS_FLOAT.items():
-        m = re.search(pattern, content)
+        m = re.search(pattern, content, flags=re.IGNORECASE)
         try:
             results[key] = float(m.group(1)) if m else None
         except (ValueError, IndexError):
             results[key] = None
     for key, pattern in PATTERNS_FLOAT_G2.items():
-        m = re.search(pattern, content)
+        m = re.search(pattern, content, flags=re.IGNORECASE)
         try:
             results[key] = float(m.group(2)) if m else None
         except (ValueError, IndexError):
             results[key] = None
     for key, pattern in PATTERNS_STR.items():
-        m = re.search(pattern, content)
+        m = re.search(pattern, content, flags=re.IGNORECASE)
         results[key] = m.group(1) if m else None
     for pattern, keys in PATTERNS_MULTI.items():
-        m = re.search(pattern, content)
+        m = re.search(pattern, content, flags=re.IGNORECASE)
         for i, k in enumerate(keys):
             try:
                 results[k] = float(m.group(i + 1)) if m else None
@@ -373,15 +426,12 @@ def run_one_sim(workspace: Path, year: int, iplt0: int) -> dict:
     update_tec_xml(tec_file, iplt0, jultrav)
     update_usms_dates(usms_file, datedebut, iplt0)
 
-    if bilan_file.exists():
-        bilan_file.unlink()
-    if bilan_text_file.exists():
-        bilan_text_file.unlink()
+    cleanup_stics_outputs(workspace)
 
     empty = {k: None for k in ALL_KEYS}
 
     try:
-        stics_errors = run_stics(workspace)
+        completed = run_stics(workspace)
     except subprocess.TimeoutExpired:
         return {
             "jour_julien": iplt0,
@@ -389,7 +439,15 @@ def run_one_sim(workspace: Path, year: int, iplt0: int) -> dict:
             "status": "timeout",
             **empty,
         }
+    except (FileNotFoundError, OSError):
+        return {
+            "jour_julien": iplt0,
+            "date_semis": date_str,
+            "status": "error",
+            **empty,
+        }
 
+    stics_errors = read_stics_errors(workspace)
     data = parse_bilan(bilan_file)
     data_text = parse_bilan_text(bilan_text_file)
     for key in ALL_KEYS:
@@ -401,13 +459,25 @@ def run_one_sim(workspace: Path, year: int, iplt0: int) -> dict:
     harvest_julian_day = date_str_to_julian(data_text.get("date_harvest"))
     data.update(parse_daily_swfac(daily_file, flo_julian_day, harvest_julian_day))
 
-    if not any(v is not None for v in data.values()):
+    missing_required = [k for k in REQUIRED_OK_KEYS if data.get(k) is None]
+    if completed.returncode != 0 or missing_required:
         status = "error"
         err_lines = [
-            line.strip() for line in stics_errors.splitlines() if "ERROR" in line
+            line.strip()
+            for line in stics_errors.splitlines()
+            if "ERROR" in line.upper()
         ]
+        details = []
+        if completed.returncode != 0:
+            details.append(f"JavaSTICS returncode={completed.returncode}")
+        if missing_required:
+            details.append(f"variables obligatoires absentes={missing_required}")
+        if completed.stderr.strip():
+            details.append(completed.stderr.strip().splitlines()[-1])
         if err_lines:
-            data["_errors"] = " | ".join(err_lines)
+            details.extend(err_lines)
+        if details:
+            data["_errors"] = " | ".join(details)
     else:
         status = "ok"
 
@@ -422,9 +492,21 @@ def main():
     année présente dans `soja_test/`. Conservé pour compatibilité."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", type=Path, default=DEFAULT_WORKSPACE)
+    parser.add_argument(
+        "--javastics-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Répertoire JavaSTICS contenant JavaSticsCmd.exe. "
+            f"Équivalent à la variable {JAVASTICS_DIR_ENV}."
+        ),
+    )
     args = parser.parse_args()
 
-    workspace = args.workspace
+    if args.javastics_dir is not None:
+        os.environ[JAVASTICS_DIR_ENV] = str(args.javastics_dir)
+
+    workspace = args.workspace.expanduser().resolve()
     year = get_meteo_year(workspace)
     output_csv = (
         STICS_PY_ROOT / "data" / "resultats" / f"resultats_semis_soja_{year}.csv"

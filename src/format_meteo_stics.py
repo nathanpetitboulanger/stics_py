@@ -35,8 +35,20 @@ def format_stics_line(
 
 
 def convert_to_stics(df: pd.DataFrame, station_name: str, co2: float, output_dir: Path):
-    """Produit un fichier STICS par année à partir du DataFrame."""
-    df["date"] = pd.to_datetime(df["date"])
+    """Produit un fichier STICS par année à partir du DataFrame.
+
+    Les dates sont triées et validées afin d'éviter des fichiers météo STICS
+    avec doublons ou trous silencieux, difficiles à diagnostiquer ensuite.
+    """
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    if df["date"].isna().any():
+        n_bad = int(df["date"].isna().sum())
+        raise ValueError(f"{n_bad} date(s) invalides dans le CSV météo")
+    if df["date"].duplicated().any():
+        duplicates = df.loc[df["date"].duplicated(), "date"].dt.strftime("%Y-%m-%d")
+        raise ValueError(f"Dates météo dupliquées : {duplicates.head(5).tolist()}")
+    df = df.sort_values("date").reset_index(drop=True)
     df["year"] = df["date"].dt.year
     df["month"] = df["date"].dt.month
     df["day"] = df["date"].dt.day
@@ -63,8 +75,15 @@ def convert_to_stics(df: pd.DataFrame, station_name: str, co2: float, output_dir
 
     for year, group in df.groupby("year"):
         n_days = len(group)
+        expected_dates = pd.date_range(group["date"].min(), group["date"].max(), freq="D")
+        missing_dates = expected_dates.difference(pd.DatetimeIndex(group["date"]))
+        if len(missing_dates) > 0:
+            sample = [d.strftime("%Y-%m-%d") for d in missing_dates[:5]]
+            raise ValueError(f"Dates manquantes pour {year} : {sample}")
         if n_days < 365:
-            print(f"Attention : {year} n'a que {n_days} jours (année incomplète)", file=sys.stderr)
+            raise ValueError(f"{year} n'a que {n_days} jours (année incomplète)")
+        if n_days > 366:
+            raise ValueError(f"{year} a {n_days} jours (doublons ou période invalide)")
 
         filename = f"{station_name}.{year}"
         filepath = output_dir / filename

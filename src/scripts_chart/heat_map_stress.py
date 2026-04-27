@@ -7,9 +7,13 @@ Génère des heatmaps pour tous les types de stress (végétatif et reproductif)
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 import seaborn as sns
+
+try:
+    from color_scales import get_color_range
+except ImportError:  # pragma: no cover
+    from .color_scales import get_color_range
 
 _ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = _ROOT / "data" / "resultats"
@@ -162,10 +166,15 @@ def create_heatmap(df: pd.DataFrame, stress_col: str, output_path: Path) -> None
     # Choisir la palette
     cmap = get_palette(stress_col)
 
-    # Créer la heatmap
+    color_range = get_color_range(stress_col)
+    vmin, vmax = color_range if color_range is not None else (None, None)
+
+    # Créer la heatmap avec une échelle fixe par variable pour comparer les runs
     ax = sns.heatmap(
         pivot,
         cmap=cmap,
+        vmin=vmin,
+        vmax=vmax,
         cbar_kws={"label": "Indice de stress"},
         xticklabels=False,  # On va les configurer manuellement
         yticklabels=True,
@@ -224,7 +233,7 @@ def main():
     # Afficher un résumé
     years_range = f"{df['year'].min()}-{df['year'].max()}"
     julian_range = f"{df['jour_julien'].min()}-{df['jour_julien'].max()}"
-    print(f"\nRésumé:")
+    print("\nRésumé:")
     print(f"  - Période : {years_range}")
     print(f"  - Jours julien : {julian_range}")
     print(

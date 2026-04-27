@@ -18,12 +18,20 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from run_semis_soja import (
-    JOUR_DEBUT,
-    JOUR_FIN,
-    ALL_KEYS,
-    run_one_sim,
-)
+try:
+    from run_semis_soja import (
+        JOUR_DEBUT,
+        JOUR_FIN,
+        ALL_KEYS,
+        run_one_sim,
+    )
+except ImportError:  # pragma: no cover - utile en exécution module/package
+    from .run_semis_soja import (
+        JOUR_DEBUT,
+        JOUR_FIN,
+        ALL_KEYS,
+        run_one_sim,
+    )
 
 STICS_PY_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_WORKSPACE = STICS_PY_ROOT / "soja_test"
@@ -127,10 +135,9 @@ def _init_worker(workspace_paths: list[str], q: mp.Queue) -> None:
 def _worker_run(job: tuple[int, int]) -> dict:
     """Exécute une simulation ``(year, iplt0)`` dans le workspace du worker."""
     year, iplt0 = job
-    assert _WORKER_WORKSPACE is not None
-    row = run_one_sim(_WORKER_WORKSPACE, year, iplt0)
-    row["_year"] = year
-    return row
+    if _WORKER_WORKSPACE is None:
+        raise RuntimeError("Workspace worker non initialisé")
+    return run_one_sim(_WORKER_WORKSPACE, year, iplt0)
 
 
 def _write_year_csv(year: int, rows: list[dict]) -> Path:

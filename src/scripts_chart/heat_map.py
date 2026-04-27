@@ -8,6 +8,11 @@ from pathlib import Path
 import pandas as pd
 import plotly.graph_objects as go
 
+try:
+    from color_scales import get_color_range
+except ImportError:  # pragma: no cover
+    from .color_scales import get_color_range
+
 _ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = _ROOT / "data" / "resultats"
 OUTPUT_DIR = _ROOT / "charts"
@@ -94,9 +99,11 @@ def build_heatmap_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[int, str]]:
             - julian_to_date: Dictionnaire mapping jour julien -> date formatée (dd/mm).
     """
 
-    # Create julian day to date label mapping from one reference year (e.g., 2030)
+    # Create julian day to date label mapping from the first available year.
+    df = df.copy()
     df["date_semis_dt"] = pd.to_datetime(df["date_semis"], dayfirst=True)
-    ref_df = df[df["year"] == 2030][["jour_julien", "date_semis_dt"]].drop_duplicates()
+    ref_year = int(df["year"].min())
+    ref_df = df[df["year"] == ref_year][["jour_julien", "date_semis_dt"]].drop_duplicates()
     julian_to_date = {
         int(row["jour_julien"]): row["date_semis_dt"].strftime("%d/%m")
         for _, row in ref_df.iterrows()
@@ -134,6 +141,8 @@ def plot_heatmap(
     tick_positions = julian_days[::10]
     tick_labels = [julian_to_date.get(j, str(j)) for j in tick_positions]
 
+    color_range = get_color_range("grain_yield_0pct_t_ha")
+    zmin, zmax = color_range if color_range is not None else (0, pivot_table.values.max())
     fig = go.Figure(
         data=go.Heatmap(
             x=julian_days,
@@ -145,8 +154,8 @@ def plot_heatmap(
                 [0.5, "rgb(255,255,191)"],
                 [1.0, "rgb(49,163,84)"],
             ],
-            zmin=0,
-            zmax=pivot_table.values.max(),
+            zmin=zmin,
+            zmax=zmax,
         )
     )
 

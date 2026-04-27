@@ -1,2 +1,0 @@
-[09/04/26]-[16:41:27] - File plant found in workspace, it will be used instead of default file.
-[09/04/26]-[16:41:27] - File param_gen.xml hasn't been found in workspace, default file will be used (/home/nathan/stics/config).

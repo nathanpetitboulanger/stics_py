@@ -16,7 +16,12 @@ wheels/
 data/
 soja_test_tmp/
 soja_test_legacy/
+soja_test_240/
+soja_test_w*/
 plot/
 charts/
+logs/
+.leankg/
+.pi/
 
 

@@ -11,6 +11,11 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
+try:
+    from color_scales import get_color_range
+except ImportError:  # pragma: no cover
+    from .color_scales import get_color_range
+
 _ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = _ROOT / "data" / "resultats"
 OUTPUT_DIR = _ROOT / "plot" / "heatmaps_culture"
@@ -149,9 +154,14 @@ def create_heatmap(df: pd.DataFrame, var_col: str, output_path: Path) -> None:
     cmap = get_palette(var_col)
     var_label = get_culture_label(var_col)
 
+    color_range = get_color_range(var_col)
+    vmin, vmax = color_range if color_range is not None else (None, None)
+
     ax = sns.heatmap(
         pivot,
         cmap=cmap,
+        vmin=vmin,
+        vmax=vmax,
         cbar_kws={"label": var_label},
         xticklabels=False,
         yticklabels=True,
@@ -205,7 +215,7 @@ def main():
 
     years_range = f"{df['year'].min()}-{df['year'].max()}"
     julian_range = f"{df['jour_julien'].min()}-{df['jour_julien'].max()}"
-    print(f"\nRésumé:")
+    print("\nRésumé:")
     print(f"  - Période : {years_range}")
     print(f"  - Jours julien : {julian_range}")
     print(
